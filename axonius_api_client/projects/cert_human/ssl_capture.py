@@ -8,6 +8,14 @@ from typing import List, Optional
 import OpenSSL
 from urllib3 import connectionpool, poolmanager
 
+try:
+    from urllib3.response import HTTPResponse
+    from urllib3.connection import HTTPSConnection
+except ImportError:
+    from urllib3.connectionpool import HTTPSConnectionPool
+    HTTPResponse = HTTPSConnectionPool.ResponseCls
+    HTTPSConnection = HTTPSConnectionPool.ConnectionCls
+
 INJECT_WITH_PYOPENSSL: bool = True
 
 if sys.version_info >= (3, 10, 1):
@@ -15,7 +23,7 @@ if sys.version_info >= (3, 10, 1):
     INJECT_WITH_PYOPENSSL: bool = False
 
 
-class CaptureHTTPSResponse(connectionpool.HTTPSConnectionPool.ResponseCls):
+class CaptureHTTPSResponse(HTTPResponse):
     """Bring the captured_ attributes from the connection object down to the response object."""
 
     def __init__(self, *args, **kwargs):
@@ -30,7 +38,7 @@ class CaptureHTTPSResponse(connectionpool.HTTPSConnectionPool.ResponseCls):
         self.captured_chain_errors: List[dict] = getattr(connection, "captured_chain_errors", [])
 
 
-class CaptureHTTPSConnection(connectionpool.HTTPSConnectionPool.ConnectionCls):
+class CaptureHTTPSConnection(HTTPSConnection):
     """Capture SSL certificates and save them as attributes on a connection object."""
 
     def capture_cert(self) -> t.Tuple[t.Optional[OpenSSL.crypto.X509], t.List[dict]]:
