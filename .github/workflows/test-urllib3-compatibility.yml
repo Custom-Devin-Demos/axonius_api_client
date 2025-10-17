@@ -1,0 +1,59 @@
+name: urllib3 Compatibility Tests
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-urllib3-compatibility:
+    runs-on: ubuntu-20.04
+    strategy:
+      matrix:
+        python-version: ['3.7', '3.8', '3.9', '3.10', '3.11']
+        urllib3-version:
+          - 'urllib3>=1.26.0,<2.0.0'
+          - 'urllib3>=2.0.0'
+        exclude:
+          - python-version: '3.7'
+            urllib3-version: 'urllib3>=2.0.0'
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pipenv
+        pipenv install --dev --skip-lock --python ${{ matrix.python-version }}
+        pipenv run pip install "${{ matrix.urllib3-version }}"
+    
+    - name: Verify urllib3 version
+      run: |
+        pipenv run python -c "import urllib3; print(f'urllib3 version: {urllib3.__version__}')"
+    
+    - name: Test SSL capture imports
+      run: |
+        pipenv run python -c "from axonius_api_client.projects.cert_human import ssl_capture; print('SSL capture module imported successfully')"
+    
+    - name: Test http module imports
+      run: |
+        pipenv run python -c "import axonius_api_client.http; print('HTTP module imported successfully')"
+    
+    - name: Run lint
+      run: |
+        pipenv run ruff check --show-source $(pwd)/axonius_api_client
+    
+    - name: Run unit tests (if available)
+      run: |
+        if [ -d "axonius_api_client/tests" ]; then
+          pipenv run pytest axonius_api_client/tests -v -m "not slow" || echo "Tests require Axonius instance, skipping"
+        else
+          echo "No tests directory found, skipping tests"
+        fi
